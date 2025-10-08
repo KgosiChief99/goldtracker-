@@ -1,0 +1,11 @@
+{
+  "symbol": "GC=F",
+  "start": "",
+  "end": "",
+  "cash": 10000.0,
+  "base_interval": "1h",
+  "htf_interval": "4h",
+  "use_htf": true,
+  "fee_per_trade": 0.0,
+  "slippage": 0.0
+}

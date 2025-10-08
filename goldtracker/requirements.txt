@@ -1,0 +1,8 @@
+yfinance>=0.2.40
+Flask>=3.0.0
+pandas>=2.2.0
+numpy>=1.26.0
+# Optional if you plan to use MT5 source
+# MetaTrader5>=5.0.45
+pyarrow>=14.0.0
+

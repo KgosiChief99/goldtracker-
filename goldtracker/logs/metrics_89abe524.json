@@ -1,0 +1,9 @@
+{
+  "num_trades": 4,
+  "win_rate": 0.5,
+  "avg_r": 79248221261160.53,
+  "expectancy_r": 79248221261160.53,
+  "max_drawdown": -0.8214211937710755,
+  "sharpe": 9.165151389911658,
+  "avg_duration_minutes": 6480.0
+}

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>GoldTracker Dashboard</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+            margin: 20px;
+        }
+
+        .row {
+            display: flex;
+            gap: 24px;
+            align-items: flex-start;
+        }
+
+        .card {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 16px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+
+        .card h2 {
+            margin-top: 0;
+            font-size: 18px;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        th,
+        td {
+            text-align: left;
+            padding: 8px;
+            border-bottom: 1px solid #eee;
+        }
+
+        th {
+            background: #f8fafc;
+            position: sticky;
+            top: 0;
+        }
+
+        .status {
+            margin-bottom: 12px;
+        }
+
+        .error {
+            color: #b91c1c;
+        }
+
+        .running {
+            color: #0ea5e9;
+        }
+
+        .ok {
+            color: #16a34a;
+        }
+
+        input,
+        select {
+            padding: 6px 8px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+        }
+
+        label {
+            display: block;
+            font-size: 12px;
+            color: #334155;
+            margin-bottom: 4px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+
+        .btn {
+            background: #0f172a;
+            color: #fff;
+            border: 0;
+            padding: 10px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .btn[disabled] {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>GoldTracker Dashboard</h1>
+    <div style="margin:8px 0;">
+        <button class="btn" id="btn-refresh" type="button">Refresh</button>
+        <button class="btn" id="btn-reset" type="button" style="margin-left:8px; background:#7c3aed;">Reset</button>
+    </div>
+
+    <div class="row">
+        <div class="card" style="min-width: 360px;">
+            <h2>Run Pipeline</h2>
+            <div class="status">
+                {% if state.running %}
+                <span class="running">Status: Running…</span>
+                {% else %}
+                <span class="ok">Status: Idle</span>
+                {% endif %}
+                {% if state.last_error %}
+                <div class="error">Last error: {{ state.last_error }}</div>
+                {% endif %}
+            </div>
+            <form method="post" action="/run">
+                <div class="grid">
+                    <div>
+                        <label>Symbols (comma separated)</label>
+                        <input type="text" name="symbols" placeholder="GC=F"
+                            value="{{ (state.last_run.symbols | join(', ')) if state.last_run and state.last_run.symbols else 'GC=F' }}" />
+                    </div>
+                    <div>
+                        <label>Cash</label>
+                        <input type="number" step="0.01" name="cash"
+                            value="{{ state.last_run.cash if state.last_run and state.last_run.cash else '10000' }}" />
+                    </div>
+                    <div>
+                        <label>Source</label>
+                        <select name="source">
+                            <option value="yfinance" {% if not state.last_run or state.last_run.source=='yfinance'
+                                %}selected{% endif %}>yfinance</option>
+                            <option value="mt5" {% if state.last_run and state.last_run.source=='mt5' %}selected{% endif
+                                %}>mt5</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Start (YYYY-MM-DD)</label>
+                        <input type="text" name="start"
+                            value="{{ state.last_run.start if state.last_run and state.last_run.start else '' }}" />
+                    </div>
+                    <div>
+                        <label>End (YYYY-MM-DD)</label>
+                        <input type="text" name="end"
+                            value="{{ state.last_run.end if state.last_run and state.last_run.end else '' }}" />
+                    </div>
+                    <div>
+                        <label>Base Interval</label>
+                        <input type="text" name="base_interval"
+                            value="{{ state.last_run.base_interval if state.last_run and state.last_run.base_interval else '1h' }}" />
+                    </div>
+                    <div>
+                        <label>HTF Interval</label>
+                        <input type="text" name="htf_interval"
+                            value="{{ state.last_run.htf_interval if state.last_run and state.last_run.htf_interval else '4h' }}" />
+                    </div>
+                </div>
+                <div style="margin-top: 12px;">
+                    <button class="btn" type="submit" {% if state.running %}disabled{% endif %}>Start Run</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="card" style="flex: 1; min-width: 480px;">
+            <h2>Latest Signals</h2>
+            <div id="table-container">
+                {% if records and columns %}
+                <table>
+                    <thead>
+                        <tr>
+                            {% for c in columns %}<th>{{ c }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in records %}
+                        <tr>
+                            {% for c in columns %}
+                            <td>{{ r[c] }}</td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div>No signals yet.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="row" style="margin-top:24px;">
+        <div class="card" style="min-width: 360px;">
+            <h2>Backtest (1h base, 4h HTF)</h2>
+            <div class="status">
+                {% if state.bt_running %}
+                <span class="running">Backtest: Running…</span>
+                {% else %}
+                <span class="ok">Backtest: Idle</span>
+                {% endif %}
+                {% if state.last_error %}
+                <div class="error">Last error: {{ state.last_error }}</div>
+                {% endif %}
+            </div>
+            <form id="bt-form">
+                <div class="grid">
+                    <div>
+                        <label>Symbol</label>
+                        <input type="text" name="symbol" placeholder="GC=F" value="GC=F" />
+                    </div>
+                    <div>
+                        <label>Start (YYYY-MM-DD)</label>
+                        <input type="text" name="start" placeholder="2024-08-01" />
+                    </div>
+                    <div>
+                        <label>End (YYYY-MM-DD)</label>
+                        <input type="text" name="end" placeholder="2024-09-01" />
+                    </div>
+                    <div>
+                        <label>Cash</label>
+                        <input type="number" step="0.01" name="cash" value="10000" />
+                    </div>
+                    <div>
+                        <label>Fee per trade</label>
+                        <input type="number" step="0.01" name="fee_per_trade" value="0" />
+                    </div>
+                    <div>
+                        <label>Slippage</label>
+                        <input type="number" step="0.01" name="slippage" value="0" />
+                    </div>
+                    <div>
+                        <label>Lenient entries</label>
+                        <input type="checkbox" name="lenient_entries" />
+                    </div>
+                </div>
+                <div style="margin-top: 12px;">
+                    <button class="btn" type="submit" id="bt-start" {% if state.bt_running %}disabled{% endif %}>Start
+                        Backtest</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="card" style="flex: 1; min-width: 480px;">
+            <h2>Backtest Results</h2>
+            <div id="bt-results">
+                {% if state.bt_last %}
+                <div>
+                    <div><strong>Run ID:</strong> {{ state.bt_last.run_id }}</div>
+                    <div style="margin-top:8px;"><strong>Metrics</strong></div>
+                    <table>
+                        <tbody>
+                            {% for k, v in state.bt_last.metrics.items() %}
+                            <tr>
+                                <td>{{ k }}</td>
+                                <td>{{ v }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <div style="margin-top:8px;">
+                        <div><strong>Trades:</strong> {{ state.bt_last.trades_path }}</div>
+                        <div><strong>Metrics JSON:</strong> {{ state.bt_last.metrics_path }}</div>
+                        <div><strong>Features (parquet):</strong> {{ state.bt_last.features_path }}</div>
+                    </div>
+                </div>
+                {% else %}
+                <div>No backtest results yet.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function refresh() {
+            try {
+                const sres = await fetch('/status');
+                const s = await sres.json();
+                const tres = await fetch('/signals?limit=100');
+                const t = await tres.json();
+                // If running pipeline, auto-refresh the page table to keep it simple
+                if (s.running) {
+                    location.reload();
+                }
+                // Poll backtest status and refresh results card when finished
+                const btres = await fetch('/backtest/status');
+                const bt = await btres.json();
+                if (!bt.running && (bt.result || bt.error)) {
+                    location.reload();
+                }
+            } catch (e) { }
+        }
+        setInterval(refresh, 5000);
+        document.getElementById('btn-refresh')?.addEventListener('click', () => location.reload());
+        document.getElementById('btn-reset')?.addEventListener('click', async () => {
+            try { await fetch('/reset', { method: 'POST' }); } catch (e) { }
+            location.reload();
+        });
+
+        const btForm = document.getElementById('bt-form');
+        if (btForm) {
+            btForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const formData = new FormData(btForm);
+                const payload = Object.fromEntries(formData.entries());
+                const btn = document.getElementById('bt-start');
+                if (btn) btn.setAttribute('disabled', 'disabled');
+                try {
+                    await fetch('/backtest', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                } catch (e) { }
+                finally {
+                    // allow the poller to refresh state
+                    setTimeout(() => { if (btn) btn.removeAttribute('disabled'); }, 2000);
+                }
+            });
+        }
+    </script>
+</body>
+
+</html>
